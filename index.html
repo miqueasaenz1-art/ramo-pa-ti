@@ -1,0 +1,811 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Para ti - Ramo de Flores</title>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,400;0,600;1,400&family=Great+Vibes&display=swap');
+
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            overflow: hidden;
+            background: #0d070c;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            height: 100vh;
+            width: 100vw;
+            font-family: 'Cormorant Garamond', Georgia, serif;
+        }
+
+        canvas {
+            display: block;
+            width: 100%;
+            height: 100%;
+        }
+
+        .text-overlay {
+            position: absolute;
+            top: 6%;
+            left: 0;
+            width: 100%;
+            text-align: center;
+            pointer-events: none;
+            z-index: 10;
+            padding: 0 20px;
+        }
+
+        .title {
+            font-family: 'Great Vibes', cursive;
+            font-size: clamp(3.5rem, 11vw, 5.5rem);
+            color: #fff2f4;
+            text-shadow: 0 0 25px rgba(255, 110, 140, 0.55), 0 4px 12px rgba(0, 0, 0, 0.7);
+            opacity: 0;
+            transform: translateY(-22px) scale(0.95);
+            animation: fadeInTitle 2.2s cubic-bezier(0.22, 1, 0.36, 1) forwards 0.5s;
+            line-height: 1.1;
+        }
+
+        .subtitle {
+            font-family: 'Cormorant Garamond', Georgia, serif;
+            font-size: clamp(1.1rem, 3.8vw, 1.55rem);
+            font-style: italic;
+            letter-spacing: 1.2px;
+            color: #f3d5dc;
+            text-shadow: 0 2px 10px rgba(0, 0, 0, 0.8);
+            margin-top: 6px;
+            opacity: 0;
+            transform: translateY(15px);
+            animation: fadeInSub 2.2s cubic-bezier(0.22, 1, 0.36, 1) forwards 1.4s;
+        }
+
+        @keyframes fadeInTitle {
+            to {
+                opacity: 1;
+                transform: translateY(0) scale(1);
+            }
+        }
+
+        @keyframes fadeInSub {
+            to {
+                opacity: 0.92;
+                transform: translateY(0);
+            }
+        }
+    </style>
+</head>
+<body>
+
+    <div class="text-overlay">
+        <h1 class="title">Para ti</h1>
+        <p class="subtitle">Un detalle eterno que nunca se marchita</p>
+    </div>
+
+    <canvas id="canvas"></canvas>
+
+    <script>
+        const canvas = document.getElementById('canvas');
+        const ctx = canvas.getContext('2d');
+
+        let width, height, dpr;
+        let startTime = null;
+
+        // Partículas flotantes de luz
+        const particles = [];
+        const PARTICLE_COUNT = 55;
+
+        function resize() {
+            dpr = Math.min(window.devicePixelRatio || 1, 2);
+            width = window.innerWidth;
+            height = window.innerHeight;
+            canvas.width = width * dpr;
+            canvas.height = height * dpr;
+            ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        }
+
+        window.addEventListener('resize', resize);
+        resize();
+
+        // Inicializar partículas
+        for (let i = 0; i < PARTICLE_COUNT; i++) {
+            particles.push({
+                x: Math.random(),
+                y: Math.random(),
+                r: Math.random() * 2.6 + 0.8,
+                speedY: Math.random() * 0.00018 + 0.00008,
+                speedX: (Math.random() - 0.5) * 0.00015,
+                phase: Math.random() * Math.PI * 2,
+                color: Math.random() > 0.45 ? '255, 224, 175' : '255, 170, 195'
+            });
+        }
+
+        // Funciones de suavizado (Easing)
+        function easeOutCubic(t) {
+            return 1 - Math.pow(1 - t, 3);
+        }
+
+        function easeOutBack(t) {
+            const c1 = 1.70158;
+            const c3 = c1 + 1;
+            return 1 + c3 * Math.pow(t - 1, 3) + c1 * Math.pow(t - 1, 2);
+        }
+
+        function clamp01(v) {
+            return Math.max(0, Math.min(1, v));
+        }
+
+        // Dibujar fondo oscuro elegante con halo cálido
+        function drawBackground(time) {
+            const grad = ctx.createRadialGradient(
+                width * 0.5, height * 0.48, 20,
+                width * 0.5, height * 0.52, Math.max(width, height) * 0.78
+            );
+            grad.addColorStop(0, '#2a1524');
+            grad.addColorStop(0.45, '#190c17');
+            grad.addColorStop(1, '#090408');
+            ctx.fillStyle = grad;
+            ctx.fillRect(0, 0, width, height);
+
+            // Halo suave detrás del ramo
+            const pulse = 0.08 + Math.sin(time * 1.2) * 0.025;
+            const glow = ctx.createRadialGradient(
+                width * 0.5, height * 0.5, 10,
+                width * 0.5, height * 0.5, Math.min(width, height) * 0.48
+            );
+            glow.addColorStop(0, `rgba(255, 150, 170, ${pulse})`);
+            glow.addColorStop(0.5, `rgba(255, 200, 140, ${pulse * 0.4})`);
+            glow.addColorStop(1, 'rgba(0,0,0,0)');
+            ctx.fillStyle = glow;
+            ctx.fillRect(0, 0, width, height);
+        }
+
+        // Dibujar partículas flotantes
+        function drawParticles(time) {
+            for (const p of particles) {
+                p.y -= p.speedY;
+                p.x += p.speedX + Math.sin(time * 0.8 + p.phase) * 0.00007;
+                if (p.y < -0.05) {
+                    p.y = 1.05;
+                    p.x = Math.random();
+                }
+                if (p.x < -0.05) p.x = 1.05;
+                if (p.x > 1.05) p.x = -0.05;
+
+                const alpha = 0.25 + 0.55 * (0.5 + 0.5 * Math.sin(time * 1.8 + p.phase));
+                const px = p.x * width;
+                const py = p.y * height;
+
+                const g = ctx.createRadialGradient(px, py, 0, px, py, p.r * 3.8);
+                g.addColorStop(0, `rgba(${p.color}, ${alpha})`);
+                g.addColorStop(0.4, `rgba(${p.color}, ${alpha * 0.4})`);
+                g.addColorStop(1, `rgba(${p.color}, 0)`);
+
+                ctx.fillStyle = g;
+                ctx.beginPath();
+                ctx.arc(px, py, p.r * 3.8, 0, Math.PI * 2);
+                ctx.fill();
+            }
+        }
+
+        // === UTILIDADES DE FLORISTERÍA ===
+
+        // Papel trasero (Kraft + Seda)
+        function drawBackWrapping(scale, progress) {
+            if (progress <= 0) return;
+            const p = easeOutCubic(progress);
+            ctx.save();
+            ctx.globalAlpha = p;
+            ctx.translate(0, (1 - p) * 40 * scale);
+
+            // Papel kraft posterior izquierdo
+            const kGrad1 = ctx.createLinearGradient(-150 * scale, -180 * scale, 20 * scale, 160 * scale);
+            kGrad1.addColorStop(0, '#c89b6e');
+            kGrad1.addColorStop(0.55, '#b08052');
+            kGrad1.addColorStop(1, '#7a5230');
+            ctx.fillStyle = kGrad1;
+            ctx.shadowColor = 'rgba(0,0,0,0.45)';
+            ctx.shadowBlur = 18 * scale;
+            ctx.shadowOffsetY = 8 * scale;
+
+            ctx.beginPath();
+            ctx.moveTo(-25 * scale, 145 * scale);
+            ctx.quadraticCurveTo(-110 * scale, 10 * scale, -165 * scale, -110 * scale);
+            ctx.quadraticCurveTo(-90 * scale, -165 * scale, -15 * scale, -150 * scale);
+            ctx.lineTo(10 * scale, 145 * scale);
+            ctx.closePath();
+            ctx.fill();
+
+            // Papel kraft posterior derecho
+            const kGrad2 = ctx.createLinearGradient(150 * scale, -180 * scale, -20 * scale, 160 * scale);
+            kGrad2.addColorStop(0, '#d0a376');
+            kGrad2.addColorStop(0.55, '#b58456');
+            kGrad2.addColorStop(1, '#7d5432');
+            ctx.fillStyle = kGrad2;
+
+            ctx.beginPath();
+            ctx.moveTo(25 * scale, 145 * scale);
+            ctx.quadraticCurveTo(115 * scale, 10 * scale, 168 * scale, -108 * scale);
+            ctx.quadraticCurveTo(95 * scale, -162 * scale, 18 * scale, -148 * scale);
+            ctx.lineTo(-10 * scale, 145 * scale);
+            ctx.closePath();
+            ctx.fill();
+
+            // Papel seda crema/marfil interior (da volumen y contraste)
+            ctx.shadowBlur = 10 * scale;
+            const sGrad = ctx.createLinearGradient(0, -160 * scale, 0, 120 * scale);
+            sGrad.addColorStop(0, '#fffaf2');
+            sGrad.addColorStop(0.7, '#f2e4d3');
+            sGrad.addColorStop(1, '#cbb69e');
+            ctx.fillStyle = sGrad;
+
+            ctx.beginPath();
+            ctx.moveTo(-22 * scale, 125 * scale);
+            ctx.quadraticCurveTo(-115 * scale, -15 * scale, -135 * scale, -112 * scale);
+            ctx.quadraticCurveTo(-75 * scale, -145 * scale, -40 * scale, -120 * scale);
+            ctx.quadraticCurveTo(0, -162 * scale, 42 * scale, -122 * scale);
+            ctx.quadraticCurveTo(80 * scale, -146 * scale, 138 * scale, -110 * scale);
+            ctx.quadraticCurveTo(115 * scale, -15 * scale, 22 * scale, 125 * scale);
+            ctx.closePath();
+            ctx.fill();
+
+            // Sombra interna del cono
+            const innerShadow = ctx.createRadialGradient(0, -10 * scale, 10 * scale, 0, 20 * scale, 135 * scale);
+            innerShadow.addColorStop(0, 'rgba(30, 15, 10, 0.35)');
+            innerShadow.addColorStop(1, 'rgba(30, 15, 10, 0)');
+            ctx.fillStyle = innerShadow;
+            ctx.fill();
+
+            ctx.restore();
+        }
+
+        // Dibujar tallos curvos
+        function drawStem(x1, y1, cx, cy, x2, y2, widthPx, color1, color2, scale, progress) {
+            if (progress <= 0) return;
+            const p = easeOutCubic(progress);
+            ctx.save();
+            ctx.lineCap = 'round';
+            const grad = ctx.createLinearGradient(x1 * scale, y1 * scale, x2 * scale, y2 * scale);
+            grad.addColorStop(0, color1);
+            grad.addColorStop(1, color2);
+            ctx.strokeStyle = grad;
+            ctx.lineWidth = widthPx * scale;
+
+            // Interpolación de curva cuadrática para efecto de crecimiento
+            ctx.beginPath();
+            const steps = 20;
+            const maxStep = Math.max(1, Math.floor(steps * p));
+            for (let i = 0; i <= maxStep; i++) {
+                const t = i / steps;
+                const mt = 1 - t;
+                const px = (mt * mt * x1 + 2 * mt * t * cx + t * t * x2) * scale;
+                const py = (mt * mt * y1 + 2 * mt * t * cy + t * t * y2) * scale;
+                if (i === 0) ctx.moveTo(px, py);
+                else ctx.lineTo(px, py);
+            }
+            ctx.stroke();
+            ctx.restore();
+        }
+
+        // Dibujar hoja realista con nervadura
+        function drawLeaf(x, y, angle, size, scale, flip = 1, colorDark = '#1c4a27', colorLight = '#4c8f43', progress = 1) {
+            if (progress <= 0) return;
+            const p = easeOutBack(clamp01(progress));
+            ctx.save();
+            ctx.translate(x * scale, y * scale);
+            ctx.rotate(angle);
+            ctx.scale(p * flip, p);
+
+            const s = size * scale;
+            const grad = ctx.createLinearGradient(0, 0, s, -s * 0.25);
+            grad.addColorStop(0, colorDark);
+            grad.addColorStop(0.55, colorLight);
+            grad.addColorStop(1, '#68ab54');
+
+            ctx.fillStyle = grad;
+            ctx.shadowColor = 'rgba(0,0,0,0.3)';
+            ctx.shadowBlur = 5 * scale;
+
+            ctx.beginPath();
+            ctx.moveTo(0, 0);
+            ctx.bezierCurveTo(s * 0.28, -s * 0.42, s * 0.78, -s * 0.32, s, 0);
+            ctx.bezierCurveTo(s * 0.72, s * 0.34, s * 0.25, s * 0.38, 0, 0);
+            ctx.fill();
+
+            // Nervadura central
+            ctx.strokeStyle = 'rgba(180, 225, 145, 0.35)';
+            ctx.lineWidth = 1.2 * scale;
+            ctx.beginPath();
+            ctx.moveTo(s * 0.05, 0);
+            ctx.quadraticCurveTo(s * 0.5, -s * 0.06, s * 0.92, 0);
+            ctx.stroke();
+
+            ctx.restore();
+        }
+
+        // Dibujar Rosa detallada con capas de pétalos y sombras internas
+        function drawRose(x, y, radius, palette, rotation, scale, progress, sway) {
+            if (progress <= 0) return;
+            const p = easeOutBack(clamp01(progress));
+            ctx.save();
+            ctx.translate(x * scale, y * scale);
+            ctx.rotate(rotation + sway * 0.06);
+            ctx.scale(p, p);
+
+            const r = radius * scale;
+
+            // Capas de pétalos (de afuera hacia adentro)
+            const layers = [
+                { count: 7, dist: r * 0.42, w: r * 0.68, h: r * 0.62, rotOffset: 0 },
+                { count: 6, dist: r * 0.30, w: r * 0.56, h: r * 0.52, rotOffset: 0.5 },
+                { count: 5, dist: r * 0.19, w: r * 0.44, h: r * 0.42, rotOffset: 1.0 },
+                { count: 4, dist: r * 0.10, w: r * 0.32, h: r * 0.30, rotOffset: 1.5 }
+            ];
+
+            layers.forEach((layer, lIdx) => {
+                for (let i = 0; i < layer.count; i++) {
+                    const a = (Math.PI * 2 / layer.count) * i + layer.rotOffset;
+                    ctx.save();
+                    ctx.rotate(a);
+                    ctx.translate(0, -layer.dist);
+
+                    const pGrad = ctx.createRadialGradient(0, -layer.h * 0.15, layer.w * 0.08, 0, layer.h * 0.25, layer.h * 0.95);
+                    pGrad.addColorStop(0, palette.light);
+                    pGrad.addColorStop(0.55, palette.mid);
+                    pGrad.addColorStop(1, palette.dark);
+
+                    ctx.fillStyle = pGrad;
+                    ctx.shadowColor = 'rgba(20, 0, 8, 0.38)';
+                    ctx.shadowBlur = (6 - lIdx) * scale;
+                    ctx.shadowOffsetY = 2 * scale;
+
+                    ctx.beginPath();
+                    ctx.moveTo(0, layer.h * 0.48);
+                    ctx.bezierCurveTo(-layer.w * 0.85, layer.h * 0.15, -layer.w * 0.78, -layer.h * 0.65, 0, -layer.h * 0.46);
+                    ctx.bezierCurveTo(layer.w * 0.78, -layer.h * 0.65, layer.w * 0.85, layer.h * 0.15, 0, layer.h * 0.48);
+                    ctx.fill();
+
+                    // Borde sutil iluminado
+                    ctx.strokeStyle = palette.rim;
+                    ctx.lineWidth = 0.8 * scale;
+                    ctx.stroke();
+
+                    ctx.restore();
+                }
+            });
+
+            // Espiral central de la rosa
+            ctx.beginPath();
+            ctx.arc(0, 0, r * 0.14, 0, Math.PI * 2);
+            ctx.fillStyle = palette.center;
+            ctx.fill();
+
+            ctx.restore();
+        }
+
+        // Dibujar Girasol realista
+        function drawSunflower(x, y, radius, rotation, scale, progress, sway) {
+            if (progress <= 0) return;
+            const p = easeOutBack(clamp01(progress));
+            ctx.save();
+            ctx.translate(x * scale, y * scale);
+            ctx.rotate(rotation + sway * 0.04);
+            ctx.scale(p, p);
+
+            const r = radius * scale;
+            const petalCount = 18;
+
+            // Capa trasera de pétalos más oscuros
+            for (let i = 0; i < petalCount; i++) {
+                ctx.save();
+                ctx.rotate((Math.PI * 2 / petalCount) * i + 0.16);
+                const g = ctx.createLinearGradient(0, -r * 0.35, 0, -r * 1.15);
+                g.addColorStop(0, '#c47100');
+                g.addColorStop(0.55, '#eda400');
+                g.addColorStop(1, '#ffd13b');
+                ctx.fillStyle = g;
+                ctx.beginPath();
+                ctx.moveTo(0, -r * 0.35);
+                ctx.bezierCurveTo(-r * 0.19, -r * 0.65, -r * 0.14, -r * 0.98, 0, -r * 1.16);
+                ctx.bezierCurveTo(r * 0.14, -r * 0.98, r * 0.19, -r * 0.65, 0, -r * 0.35);
+                ctx.fill();
+                ctx.restore();
+            }
+
+            // Capa frontal de pétalos brillantes
+            for (let i = 0; i < petalCount; i++) {
+                ctx.save();
+                ctx.rotate((Math.PI * 2 / petalCount) * i);
+                const g = ctx.createLinearGradient(0, -r * 0.35, 0, -r * 1.08);
+                g.addColorStop(0, '#d98200');
+                g.addColorStop(0.45, '#ffbe1a');
+                g.addColorStop(1, '#ffe46b');
+                ctx.fillStyle = g;
+                ctx.shadowColor = 'rgba(60, 25, 0, 0.25)';
+                ctx.shadowBlur = 3 * scale;
+                ctx.beginPath();
+                ctx.moveTo(0, -r * 0.34);
+                ctx.bezierCurveTo(-r * 0.17, -r * 0.62, -r * 0.13, -r * 0.92, 0, -r * 1.08);
+                ctx.bezierCurveTo(r * 0.13, -r * 0.92, r * 0.17, -r * 0.62, 0, -r * 0.34);
+                ctx.fill();
+                ctx.restore();
+            }
+
+            // Centro del girasol con textura de semillas
+            const cGrad = ctx.createRadialGradient(-r * 0.08, -r * 0.08, r * 0.05, 0, 0, r * 0.42);
+            cGrad.addColorStop(0, '#5a3214');
+            cGrad.addColorStop(0.65, '#3b1f0b');
+            cGrad.addColorStop(1, '#1e0e04');
+            ctx.fillStyle = cGrad;
+            ctx.beginPath();
+            ctx.arc(0, 0, r * 0.42, 0, Math.PI * 2);
+            ctx.fill();
+
+            // Puntos de semillas en patrón espiral áureo
+            const goldenAngle = 2.3999632;
+            for (let i = 0; i < 65; i++) {
+                const rad = Math.sqrt(i / 65) * r * 0.36;
+                const theta = i * goldenAngle;
+                const sx = Math.cos(theta) * rad;
+                const sy = Math.sin(theta) * rad;
+                ctx.fillStyle = i % 2 === 0 ? 'rgba(205, 145, 55, 0.55)' : 'rgba(95, 50, 20, 0.7)';
+                ctx.beginPath();
+                ctx.arc(sx, sy, 1.45 * scale, 0, Math.PI * 2);
+                ctx.fill();
+            }
+
+            ctx.restore();
+        }
+
+        // Dibujar Tulipán morado elegante
+        function drawTulip(x, y, size, rotation, scale, progress, sway) {
+            if (progress <= 0) return;
+            const p = easeOutBack(clamp01(progress));
+            ctx.save();
+            ctx.translate(x * scale, y * scale);
+            ctx.rotate(rotation + sway * 0.05);
+            ctx.scale(p, p);
+
+            const s = size * scale;
+
+            // Pétalo trasero central
+            const gBack = ctx.createLinearGradient(0, -s * 1.15, 0, s * 0.25);
+            gBack.addColorStop(0, '#d699ff');
+            gBack.addColorStop(0.55, '#8a3cc4');
+            gBack.addColorStop(1, '#4c1875');
+            ctx.fillStyle = gBack;
+            ctx.beginPath();
+            ctx.ellipse(0, -s * 0.45, s * 0.36, s * 0.65, 0, 0, Math.PI * 2);
+            ctx.fill();
+
+            // Pétalo izquierdo
+            const gLeft = ctx.createLinearGradient(-s * 0.5, -s * 0.85, 0, s * 0.2);
+            gLeft.addColorStop(0, '#e0b3ff');
+            gLeft.addColorStop(0.5, '#9d4edd');
+            gLeft.addColorStop(1, '#5a189a');
+            ctx.fillStyle = gLeft;
+            ctx.shadowColor = 'rgba(20, 0, 40, 0.35)';
+            ctx.shadowBlur = 5 * scale;
+            ctx.beginPath();
+            ctx.moveTo(0, s * 0.2);
+            ctx.bezierCurveTo(-s * 0.62, s * 0.05, -s * 0.58, -s * 0.82, -s * 0.14, -s * 0.98);
+            ctx.bezierCurveTo(-s * 0.02, -s * 0.62, s * 0.15, -s * 0.2, 0, s * 0.2);
+            ctx.fill();
+
+            // Pétalo derecho
+            const gRight = ctx.createLinearGradient(s * 0.5, -s * 0.85, 0, s * 0.2);
+            gRight.addColorStop(0, '#cfa0f7');
+            gRight.addColorStop(0.5, '#8338ec');
+            gRight.addColorStop(1, '#4c1478');
+            ctx.fillStyle = gRight;
+            ctx.beginPath();
+            ctx.moveTo(0, s * 0.2);
+            ctx.bezierCurveTo(s * 0.62, s * 0.05, s * 0.58, -s * 0.82, s * 0.14, -s * 0.98);
+            ctx.bezierCurveTo(s * 0.02, -s * 0.62, -s * 0.15, -s * 0.2, 0, s * 0.2);
+            ctx.fill();
+
+            // Pétalo frontal central
+            const gFront = ctx.createLinearGradient(0, -s * 1.05, 0, s * 0.22);
+            gFront.addColorStop(0, '#e8c4ff');
+            gFront.addColorStop(0.45, '#a855f7');
+            gFront.addColorStop(1, '#581c87');
+            ctx.fillStyle = gFront;
+            ctx.beginPath();
+            ctx.moveTo(0, s * 0.22);
+            ctx.bezierCurveTo(-s * 0.36, -s * 0.15, -s * 0.32, -s * 0.85, 0, -s * 1.0);
+            ctx.bezierCurveTo(s * 0.32, -s * 0.85, s * 0.36, -s * 0.15, 0, s * 0.22);
+            ctx.fill();
+
+            ctx.restore();
+        }
+
+        // Dibujar Margarita blanca
+        function drawDaisy(x, y, radius, rotation, scale, progress, sway) {
+            if (progress <= 0) return;
+            const p = easeOutBack(clamp01(progress));
+            ctx.save();
+            ctx.translate(x * scale, y * scale);
+            ctx.rotate(rotation + sway * 0.08);
+            ctx.scale(p, p);
+
+            const r = radius * scale;
+            const count = 13;
+
+            for (let i = 0; i < count; i++) {
+                ctx.save();
+                ctx.rotate((Math.PI * 2 / count) * i);
+                const g = ctx.createLinearGradient(0, -r * 0.22, 0, -r);
+                g.addColorStop(0, '#e2e6ea');
+                g.addColorStop(0.5, '#ffffff');
+                g.addColorStop(1, '#f8fafc');
+                ctx.fillStyle = g;
+                ctx.shadowColor = 'rgba(0, 0, 0, 0.22)';
+                ctx.shadowBlur = 3 * scale;
+                ctx.beginPath();
+                ctx.ellipse(0, -r * 0.58, r * 0.17, r * 0.42, 0, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.restore();
+            }
+
+            // Centro amarillo cálido
+            const cGrad = ctx.createRadialGradient(-r * 0.06, -r * 0.06, r * 0.02, 0, 0, r * 0.26);
+            cGrad.addColorStop(0, '#fff078');
+            cGrad.addColorStop(0.65, '#f5b700');
+            cGrad.addColorStop(1, '#c87d00');
+            ctx.fillStyle = cGrad;
+            ctx.beginPath();
+            ctx.arc(0, 0, r * 0.25, 0, Math.PI * 2);
+            ctx.fill();
+
+            ctx.restore();
+        }
+
+        // Dibujar papel frontal y moño rojo satinado
+        function drawFrontWrappingAndBow(scale, progress) {
+            if (progress <= 0) return;
+            const p = easeOutCubic(progress);
+            ctx.save();
+            ctx.globalAlpha = p;
+
+            // Solapa izquierda kraft
+            const fGrad1 = ctx.createLinearGradient(-95 * scale, 10 * scale, 20 * scale, 240 * scale);
+            fGrad1.addColorStop(0, '#d7ad82');
+            fGrad1.addColorStop(0.5, '#b68557');
+            fGrad1.addColorStop(1, '#7a502d');
+            ctx.fillStyle = fGrad1;
+            ctx.shadowColor = 'rgba(0,0,0,0.45)';
+            ctx.shadowBlur = 16 * scale;
+            ctx.shadowOffsetY = 6 * scale;
+
+            ctx.beginPath();
+            ctx.moveTo(-105 * scale, 10 * scale);
+            ctx.quadraticCurveTo(-18 * scale, 35 * scale, 12 * scale, 105 * scale);
+            ctx.lineTo(18 * scale, 225 * scale);
+            ctx.lineTo(-26 * scale, 225 * scale);
+            ctx.quadraticCurveTo(-55 * scale, 120 * scale, -105 * scale, 10 * scale);
+            ctx.closePath();
+            ctx.fill();
+
+            // Solapa derecha kraft
+            const fGrad2 = ctx.createLinearGradient(105 * scale, 10 * scale, -15 * scale, 240 * scale);
+            fGrad2.addColorStop(0, '#dfba90');
+            fGrad2.addColorStop(0.5, '#be8c5e');
+            fGrad2.addColorStop(1, '#825732');
+            ctx.fillStyle = fGrad2;
+
+            ctx.beginPath();
+            ctx.moveTo(108 * scale, 12 * scale);
+            ctx.quadraticCurveTo(18 * scale, 38 * scale, -12 * scale, 112 * scale);
+            ctx.lineTo(-24 * scale, 225 * scale);
+            ctx.lineTo(28 * scale, 225 * scale);
+            ctx.quadraticCurveTo(56 * scale, 120 * scale, 108 * scale, 12 * scale);
+            ctx.closePath();
+            ctx.fill();
+
+            // Borde sutil doblado
+            ctx.strokeStyle = 'rgba(255, 232, 205, 0.35)';
+            ctx.lineWidth = 1.5 * scale;
+            ctx.beginPath();
+            ctx.moveTo(108 * scale, 12 * scale);
+            ctx.quadraticCurveTo(18 * scale, 38 * scale, -12 * scale, 112 * scale);
+            ctx.stroke();
+
+            // === MOÑO ROJO SATINADO ===
+            const bowY = 108 * scale;
+            const bowScale = easeOutBack(clamp01((progress - 0.2) / 0.8));
+            if (bowScale > 0) {
+                ctx.save();
+                ctx.translate(0, bowY);
+                ctx.scale(bowScale, bowScale);
+
+                // Cinta envolvente
+                const beltGrad = ctx.createLinearGradient(-40 * scale, 0, 40 * scale, 0);
+                beltGrad.addColorStop(0, '#6e0a16');
+                beltGrad.addColorStop(0.35, '#c4152b');
+                beltGrad.addColorStop(0.55, '#e82e46');
+                beltGrad.addColorStop(1, '#680814');
+                ctx.fillStyle = beltGrad;
+                ctx.shadowColor = 'rgba(0,0,0,0.4)';
+                ctx.shadowBlur = 8 * scale;
+                ctx.beginPath();
+                ctx.roundRect(-38 * scale, -11 * scale, 76 * scale, 22 * scale, 6 * scale);
+                ctx.fill();
+
+                // Colas del moño (izquierda y derecha)
+                const tailGrad = ctx.createLinearGradient(0, 0, 0, 95 * scale);
+                tailGrad.addColorStop(0, '#b51226');
+                tailGrad.addColorStop(0.5, '#d61e36');
+                tailGrad.addColorStop(1, '#780c19');
+                ctx.fillStyle = tailGrad;
+
+                // Cola izquierda
+                ctx.beginPath();
+                ctx.moveTo(-4 * scale, 6 * scale);
+                ctx.quadraticCurveTo(-30 * scale, 45 * scale, -44 * scale, 92 * scale);
+                ctx.lineTo(-27 * scale, 80 * scale);
+                ctx.lineTo(-18 * scale, 95 * scale);
+                ctx.quadraticCurveTo(-12 * scale, 50 * scale, 6 * scale, 8 * scale);
+                ctx.closePath();
+                ctx.fill();
+
+                // Cola derecha
+                ctx.beginPath();
+                ctx.moveTo(4 * scale, 6 * scale);
+                ctx.quadraticCurveTo(30 * scale, 45 * scale, 46 * scale, 90 * scale);
+                ctx.lineTo(28 * scale, 78 * scale);
+                ctx.lineTo(19 * scale, 93 * scale);
+                ctx.quadraticCurveTo(12 * scale, 50 * scale, -6 * scale, 8 * scale);
+                ctx.closePath();
+                ctx.fill();
+
+                // Lazos superiores (izquierdo y derecho)
+                const loopGradL = ctx.createRadialGradient(-28 * scale, -8 * scale, 2 * scale, -26 * scale, 0, 40 * scale);
+                loopGradL.addColorStop(0, '#ff5c72');
+                loopGradL.addColorStop(0.45, '#c9142b');
+                loopGradL.addColorStop(1, '#660813');
+                ctx.fillStyle = loopGradL;
+
+                ctx.beginPath();
+                ctx.moveTo(-4 * scale, 0);
+                ctx.bezierCurveTo(-32 * scale, -34 * scale, -64 * scale, -14 * scale, -54 * scale, 12 * scale);
+                ctx.bezierCurveTo(-45 * scale, 30 * scale, -18 * scale, 16 * scale, -4 * scale, 6 * scale);
+                ctx.fill();
+
+                const loopGradR = ctx.createRadialGradient(28 * scale, -8 * scale, 2 * scale, 26 * scale, 0, 40 * scale);
+                loopGradR.addColorStop(0, '#ff5c72');
+                loopGradR.addColorStop(0.45, '#c9142b');
+                loopGradR.addColorStop(1, '#660813');
+                ctx.fillStyle = loopGradR;
+
+                ctx.beginPath();
+                ctx.moveTo(4 * scale, 0);
+                ctx.bezierCurveTo(32 * scale, -34 * scale, 64 * scale, -14 * scale, 54 * scale, 12 * scale);
+                ctx.bezierCurveTo(45 * scale, 30 * scale, 18 * scale, 16 * scale, 4 * scale, 6 * scale);
+                ctx.fill();
+
+                // Nudo central del moño
+                const knotGrad = ctx.createRadialGradient(-3 * scale, -4 * scale, 1 * scale, 0, 0, 16 * scale);
+                knotGrad.addColorStop(0, '#ff667a');
+                knotGrad.addColorStop(0.5, '#c41228');
+                knotGrad.addColorStop(1, '#5e0712');
+                ctx.fillStyle = knotGrad;
+                ctx.beginPath();
+                ctx.roundRect(-13 * scale, -13 * scale, 26 * scale, 26 * scale, 8 * scale);
+                ctx.fill();
+
+                ctx.restore();
+            }
+
+            ctx.restore();
+        }
+
+        // Paletas de color para rosas
+        const redRose = {
+            light: '#ff5268',
+            mid: '#c41029',
+            dark: '#5e0512',
+            center: '#3d020a',
+            rim: 'rgba(255, 175, 185, 0.35)'
+        };
+
+        const pinkRose = {
+            light: '#ffd1dc',
+            mid: '#eb6c8e',
+            dark: '#9e2e4f',
+            center: '#6e1932',
+            rim: 'rgba(255, 240, 245, 0.45)'
+        };
+
+        // Bucle principal de animación a 60 FPS
+        function animate(timestamp) {
+            if (!startTime) startTime = timestamp;
+            const elapsed = (timestamp - startTime) / 1000;
+
+            drawBackground(elapsed);
+            drawParticles(elapsed);
+
+            // Escala adaptativa para PC y móvil
+            const baseScale = Math.min(width / 460, height / 760) * 1.05;
+            const cx = width * 0.5;
+            const cy = height * 0.59;
+
+            // Movimiento suave del viento
+            const sway = Math.sin(elapsed * 1.15) * 0.032 + Math.sin(elapsed * 0.55) * 0.015;
+
+            ctx.save();
+            ctx.translate(cx, cy);
+            // Pivote en la base del ramo para el balanceo
+            ctx.translate(0, 210 * baseScale);
+            ctx.rotate(sway);
+            ctx.translate(0, -210 * baseScale);
+
+            // Tiempos de aparición progresiva
+            const pWrapBack = clamp01(elapsed / 0.9);
+            const pStems    = clamp01((elapsed - 0.3) / 1.0);
+            const pLeaves   = clamp01((elapsed - 0.7) / 0.9);
+            const pFlowers1 = clamp01((elapsed - 1.0) / 1.0);
+            const pFlowers2 = clamp01((elapsed - 1.35) / 1.0);
+            const pFlowers3 = clamp01((elapsed - 1.65) / 1.0);
+            const pWrapFront = clamp01((elapsed - 0.55) / 1.1);
+
+            // 1. Papel posterior
+            drawBackWrapping(baseScale, pWrapBack);
+
+            // 2. Tallos curvos
+            drawStem(-4, 150, -35, 30, -82, -108, 6.5, '#1d4d28', '#3c7a3b', baseScale, pStems);
+            drawStem(0, 150, -10, 20, -24, -148, 7.5, '#1d4d28', '#468a40', baseScale, pStems);
+            drawStem(4, 150, 32, 30, 82, -112, 6.5, '#1d4d28', '#3c7a3b', baseScale, pStems);
+            drawStem(-2, 150, -52, 45, -108, -42, 5.5, '#1f522a', '#4a8f45', baseScale, pStems);
+            drawStem(2, 150, 52, 45, 110, -45, 5.5, '#1f522a', '#4a8f45', baseScale, pStems);
+            drawStem(0, 150, 5, 45, 18, -72, 6, '#1c4724', '#3d7c38', baseScale, pStems);
+            drawStem(0, 150, -18, 55, -52, -55, 6, '#1c4724', '#3d7c38', baseScale, pStems);
+
+            // 3. Follaje y hojas verdes
+            drawLeaf(-55, -15, -2.35, 62, baseScale, 1, '#1a4222', '#3f7d3a', pLeaves);
+            drawLeaf(58, -18, -0.78, 64, baseScale, 1, '#1a4222', '#3f7d3a', pLeaves);
+            drawLeaf(-88, -68, -2.1, 56, baseScale, 1, '#1d4d28', '#4b8f42', pLeaves);
+            drawLeaf(88, -65, -1.0, 56, baseScale, 1, '#1d4d28', '#4b8f42', pLeaves);
+            drawLeaf(-18, -95, -1.85, 54, baseScale, 1, '#1c4724', '#4d9444', pLeaves);
+            drawLeaf(24, -92, -1.25, 54, baseScale, 1, '#1c4724', '#4d9444', pLeaves);
+            drawLeaf(-35, 12, -2.5, 48, baseScale, 1, '#16381c', '#356b31', pLeaves);
+            drawLeaf(36, 10, -0.65, 48, baseScale, 1, '#16381c', '#356b31', pLeaves);
+
+            // 4. Flores (capa trasera -> media -> frontal)
+            // Tulipanes morados
+            drawTulip(-86, -110, 44, -0.42, baseScale, pFlowers1, Math.sin(elapsed * 1.4));
+            drawTulip(85, -115, 43, 0.38, baseScale, pFlowers1, Math.cos(elapsed * 1.3));
+            drawTulip(0, -148, 46, -0.05, baseScale, pFlowers1, Math.sin(elapsed * 1.2 + 1));
+
+            // Girasoles
+            drawSunflower(-44, -82, 44, 0.2, baseScale, pFlowers2, Math.sin(elapsed * 1.1));
+            drawSunflower(56, -78, 46, -0.25, baseScale, pFlowers2, Math.cos(elapsed * 1.15));
+
+            // Margaritas
+            drawDaisy(-108, -42, 26, 0.4, baseScale, pFlowers2, Math.sin(elapsed * 1.5));
+            drawDaisy(110, -45, 25, -0.3, baseScale, pFlowers2, Math.cos(elapsed * 1.6));
+            drawDaisy(24, -108, 22, 0.1, baseScale, pFlowers2, Math.sin(elapsed * 1.7 + 0.5));
+            drawDaisy(-62, -22, 22, -0.2, baseScale, pFlowers3, Math.cos(elapsed * 1.45));
+
+            // Rosas rojas y rosadas (protagonistas al frente)
+            drawRose(-48, -32, 34, pinkRose, -0.2, baseScale, pFlowers3, Math.sin(elapsed * 1.2));
+            drawRose(52, -28, 35, pinkRose, 0.25, baseScale, pFlowers3, Math.cos(elapsed * 1.25));
+            drawRose(2, -48, 42, redRose, 0.08, baseScale, pFlowers3, Math.sin(elapsed * 1.15 + 0.4));
+            drawRose(-2, -10, 32, redRose, -0.35, baseScale, pFlowers3, Math.cos(elapsed * 1.3 + 0.8));
+
+            // 5. Papel kraft frontal y moño rojo satinado
+            drawFrontWrappingAndBow(baseScale, pWrapFront);
+
+            ctx.restore();
+
+            requestAnimationFrame(animate);
+        }
+
+        requestAnimationFrame(animate);
+    </script>
+</body>
+</html>
